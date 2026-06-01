@@ -1,0 +1,105 @@
+const tg = window.Telegram.WebApp;
+tg.expand();
+
+function switchTab(tabId) {
+    document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+    
+    document.getElementById(tabId).classList.add('active');
+    event.currentTarget.classList.add('active');
+
+    if (tabId === 'tickets') loadTickets();
+    if (tabId === 'profile') loadProfile();
+}
+
+async function submitApplication() {
+    const fullName = document.getElementById('full_name').value;
+    const gameNick = document.getElementById('game_nick').value;
+    const age = document.getElementById('age').value;
+    const clips = document.getElementById('clips').value;
+    const about = document.getElementById('about').value;
+
+    if (!fullName || !gameNick || !age || !clips || !about) {
+        tg.showAlert('Пожалуйста, заполните все поля');
+        return;
+    }
+
+    const data = {
+        user_id: tg.initDataUnsafe.user?.id || 0,
+        username: tg.initDataUnsafe.user?.username || 'Unknown',
+        full_name: fullName,
+        game_nick: gameNick,
+        age: age,
+        clips: clips,
+        about: about
+    };
+
+    try {
+        const response = await fetch('/api/submit', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+        const result = await response.json();
+        if (result.status === 'success') {
+            tg.showAlert('Заявка успешно отправлена!');
+            // Clear form
+            document.getElementById('full_name').value = '';
+            document.getElementById('game_nick').value = '';
+            document.getElementById('age').value = '';
+            document.getElementById('clips').value = '';
+            document.getElementById('about').value = '';
+        }
+    } catch (e) {
+        tg.showAlert('Ошибка при отправке заявки');
+    }
+}
+
+async function loadTickets() {
+    const userId = tg.initDataUnsafe.user?.id;
+    if (!userId) return;
+
+    const container = document.getElementById('tickets-list');
+    try {
+        const response = await fetch(`/api/tickets/${userId}`);
+        const tickets = await response.json();
+        
+        if (tickets.length === 0) {
+            container.innerHTML = '<p class="empty-msg">Заявок пока нет</p>';
+            return;
+        }
+
+        container.innerHTML = tickets.map(t => `
+            <div class="ticket-card">
+                <div class="ticket-info">
+                    <p>ID: #${t.id}</p>
+                    <p>${t.date}</p>
+                </div>
+                <div class="ticket-status">${t.status}</div>
+            </div>
+        `).join('');
+    } catch (e) {
+        container.innerHTML = '<p class="empty-msg">Ошибка загрузки тикетов</p>';
+    }
+}
+
+async function loadProfile() {
+    const userId = tg.initDataUnsafe.user?.id;
+    if (!userId) {
+        document.getElementById('user-id').innerText = 'Не определен';
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/profile/${userId}`);
+        const data = await response.json();
+        document.getElementById('user-id').innerText = data.user_id;
+    } catch (e) {
+        document.getElementById('user-id').innerText = 'Ошибка';
+    }
+}
+
+// Initial load
+window.onload = () => {
+    loadProfile();
+};
